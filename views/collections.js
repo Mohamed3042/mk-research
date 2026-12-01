@@ -22,9 +22,11 @@ const LABELS = { he_has_they_lack: "He has, they lack", they_have_he_lacks: "The
 const VERDICT = { solid: "Solid", minor_fixes: "Minor fixes", major_fixes: "Major fixes", not_verified: "Not re-checked" };
 const REGION_OK = { World: () => true, "Arab world": (r) => r === "Arab world" || r === "Egypt", Egypt: (r) => r === "Egypt" };
 const TOP_LABELS = { note: "Re-check note" }; // what a top-level field means; inside a row, "note" is just a note
-const topLabel = (k) => TOP_LABELS[k] || label(k);
-const label = (k) => LABELS[k] || humanKey(String(k).replace(SCORE, "")).replace(/\bmohamed\b/i, "Mohamed");
-const word = (field, v) => (field === "tag" ? str(v) : field === "verdict" ? VERDICT[v] || humanKey(str(v) || "unknown") : str(v) || "–");
+// own keys only: a data value like "constructor" must not reach Object.prototype
+const own = (m, k) => (Object.hasOwn(m, k) ? m[k] : undefined);
+const topLabel = (k) => own(TOP_LABELS, k) || label(k);
+const label = (k) => own(LABELS, k) || humanKey(String(k).replace(SCORE, "")).replace(/\bmohamed\b/i, "Mohamed");
+const word = (field, v) => (field === "tag" ? str(v) : field === "verdict" ? own(VERDICT, v) || humanKey(str(v) || "unknown") : str(v) || "–");
 
 // ---------- safe text ----------
 const URL_RE = /(https?:\/\/[^\s<>"'`]+)/g;
@@ -58,7 +60,7 @@ function scalarHtml(k, v, cell = false) {
     return `<span class="num">${esc(R.fmtNum(v))}</span>`;
   }
   if (k === "tag" && R.TAGS.includes(v)) return badge(v, { word: !cell });
-  if (k === "verdict") return esc(VERDICT[v] || v);
+  if (k === "verdict") return esc(own(VERDICT, v) || v);
   const s = str(v);
   if (R.isHttps(s)) return link(s.trim());
   return `<span dir="auto">${linkify(s)}</span>`;
@@ -150,11 +152,12 @@ export async function render(root, p, r, ctx, d) {
   const showSeg = () => { const s = $(".seg.on", root); s?.scrollIntoView?.({ inline: "center", block: "nearest" }); };
 
   const chapterInline = async (t) => {
-    const ch = chaptersList[t.chapter ?? 0];
+    const ci = Number.isInteger(t.chapter) ? t.chapter : 0;
+    const ch = chaptersList[ci];
     const tiles = [["creators_found", "creators found"], ["audited", "deep audits"], ["rivals", "rivals audited"], ["findings", "market findings"]]
       .filter(([k]) => typeof c0[k] === "number").map(([k, l]) => `<div class="tile"><b class="num">${esc(R.fmtNum(c0[k]))}</b><span>${l}</span></div>`).join("");
     body.innerHTML = `${tiles ? `<div class="tiles">${tiles}</div>` : ""}<article class="prose" lang="en"><div class="prose-body"></div></article>
-      ${ch ? `<a class="btn wide" href="#/p/${esc(p.id)}/ch/${t.chapter ?? 0}">Open in the reader</a>` : ""}`;
+      ${ch ? `<a class="btn wide" href="#/p/${esc(p.id)}/ch/${ci}">Open in the reader</a>` : ""}`;
     if (!ch) return;
     const html = await store.text(`${p.id}/${ch.file}`);
     if (!ctx.seq() || tab !== t.id) return;
