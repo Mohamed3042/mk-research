@@ -1,0 +1,14 @@
+{
+  "name": "mk-research-dev",
+  "private": true,
+  "description": "Dev-only tools for MK Research: mock contents API, Playwright tests, leak check. Never shipped.",
+  "type": "module",
+  "scripts": {
+    "mock": "node mock-api.mjs",
+    "test": "node test.mjs",
+    "leak": "node leak-check.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1"
+  }
+}

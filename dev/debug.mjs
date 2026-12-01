@@ -1,0 +1,26 @@
+// Dev only: scratch checks.
+import { chromium } from "playwright";
+import { start } from "./mock-api.mjs";
+const s = await start({ port: 0 });
+const base = `http://127.0.0.1:${s.port}`;
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+await ctx.addInitScript(() => { Object.defineProperty(Navigator.prototype, "clipboard", { configurable: true, get() { return { readText: async () => "test-token" }; } }); });
+const page = await ctx.newPage();
+page.on("console", (m) => console.log("c", m.type(), m.text().slice(0, 300)));
+page.on("pageerror", (e) => console.log("pageerror", e.message));
+await page.goto(`${base}/?api=${base}`);
+await page.click('[data-act="paste-key"]');
+await page.waitForSelector(".pcard");
+await page.evaluate(() => { location.hash = "#/p/jobs"; });
+await page.waitForSelector(".ccard");
+await page.locator(".seg", { hasText: "Periods" }).click();
+await page.locator(".chip", { hasText: "2015–19" }).click();
+await page.waitForTimeout(400);
+console.log("A", (await page.locator(".period").first().innerText()).replace(/\n/g, " | "));
+await page.locator(".chip", { hasText: "2024–" }).first().click();
+await page.waitForTimeout(400);
+console.log("label", await page.locator(".range-label").textContent());
+console.log("B", (await page.locator(".period").first().innerText()).replace(/\n/g, " | "));
+await browser.close();
+await s.close();
