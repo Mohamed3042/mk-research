@@ -230,3 +230,20 @@ export function shortFamily(f) {
   return String(f || "").replace(/^Postings: /, "").replace(/ labour market$/, "").replace(/ & /g, " & ");
 }
 export const fmtYears = (r) => (r.from === r.to ? `${r.from}` : `${r.from}–${r.to}`);
+// Followers the way people say them: 4.47M, 234K, 950. Unknown (null, -1, not a number) is "?", never a number.
+export function fmtFollowers(v) {
+  if (typeof v !== "number" || !Number.isFinite(v) || v < 0) return "?";
+  const units = [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
+  for (let i = 0; i < units.length; i++) {
+    const [div, suf] = units[i];
+    if (v >= div * 0.9995) {
+      const x = v / div;
+      let s = x >= 100 ? String(Math.round(x)) : String(+x.toPrecision(3));
+      if (+s >= 1000 && i > 0) { const [d2, s2] = units[i - 1]; return String(+(v / d2).toPrecision(3)) + s2; }
+      return s + suf;
+    }
+  }
+  return String(Math.round(v));
+}
+// Only https: addresses become links; anything else (http:, javascript:, data:, a bare word) stays plain text.
+export const isHttps = (s) => typeof s === "string" && /^https:\/\/[^\s"<>]+$/i.test(s.trim());

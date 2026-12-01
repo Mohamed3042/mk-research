@@ -3,10 +3,10 @@
 // never anything under dev/. Bump SHELL (and version.js) on every change so phones pick up the new shell.
 // Every shell file, the page included, comes from this one versioned cache: no refresh-behind, so old and new files
 // never mix. A new version installs into its own cache and waits until the app's "New version: tap to reload".
-const SHELL = "mkr-shell-v1.1.0";
+const SHELL = "mkr-shell-v1.2.0";
 const FILES = [
   "./", "./index.html", "./app.css", "./app.js", "./version.js", "./rules.js", "./store.js", "./ui.js", "./charts.js", "./sanitize.js",
-  "./views/timeseries.js", "./views/print.js", "./views/report.js", "./views/playbook.js", "./views/generic.js",
+  "./views/timeseries.js", "./views/print.js", "./views/report.js", "./views/collections.js", "./views/playbook.js", "./views/generic.js",
   "./manifest.webmanifest", "./icons/icon.svg", "./icons/icon-192.png", "./icons/apple-touch-icon.png",
   "./fonts/dm-sans-latin-400-normal.woff2", "./fonts/dm-sans-latin-600-normal.woff2", "./fonts/cormorant-garamond-latin-500-normal.woff2",
 ];

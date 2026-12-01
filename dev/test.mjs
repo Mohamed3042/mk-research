@@ -3,11 +3,13 @@
 // 1 unlock with test-token through a stubbed clipboard, 2 every view screenshotted to dev/shots/, 3 the range changes the
 // period cards, 4 offline reload still shows data, 5 a changed source + publisher --no-push = toast and new value,
 // 6 the period report printed to PDF, 7 no console errors and no request beyond this origin; plus a wrong key and an
-// ending key.
+// ending key. AI creators + market: every tab at both sizes, sort, filter, card, Tops platform/region, a test-only
+// record with a javascript: URL (added to the temp copy of the data) that must render as text, and offline.
 import { chromium } from "playwright";
 import { start } from "./mock-api.mjs";
 import { cpSync, rmSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 
@@ -31,6 +33,28 @@ rmSync(TMP, { recursive: true, force: true });
 mkdirSync(TMP, { recursive: true });
 mkdirSync(SHOTS, { recursive: true });
 cpSync(SRC_DATA, join(TMP, "data"), { recursive: true });
+const N_PRODUCTS = JSON.parse(readFileSync(join(TMP, "data/manifest.json"), "utf8")).products.length;
+
+// a test-only record with unsafe links, added to the copy of the data (never to the real data): a javascript: URL
+// must stay plain text, an https URL must become a link that opens outside
+const TEST_NAME = "Zz test record (unsafe links)";
+{
+  const man = JSON.parse(readFileSync(join(TMP, "data/manifest.json"), "utf8"));
+  const rel = "ai-market/items/creators.json";
+  const f = man.products.find((p) => p.id === "ai-market")?.files.find((x) => x.path === rel);
+  if (f) {
+    const list = JSON.parse(readFileSync(join(TMP, "data", rel), "utf8"));
+    list.push({ id: "zz-test-unsafe", name: TEST_NAME, tag: "Unverified", region: "World", country_short: "?", biggest_followers: null, verdict: "not_verified",
+      url: "javascript:alert(1)", sources: ["javascript:alert(2)", "https://example.com/ok", "http://example.com/plain"],
+      note: "Inline javascript:alert(3) stays text; https://example.com/inline becomes a link. <img src=x onerror=alert(4)>",
+      platforms: [{ platform: "YouTube", followers: null, url: "javascript:alert(5)", tag: "Unverified" }] });
+    const body = Buffer.from(JSON.stringify(list));
+    writeFileSync(join(TMP, "data", rel), body);
+    f.sha256 = createHash("sha256").update(body).digest("hex");
+    f.bytes = body.length;
+    writeFileSync(join(TMP, "data/manifest.json"), JSON.stringify(man));
+  }
+}
 
 // shell version and service worker cache name must move together
 const ver = readFileSync(join(ROOT, "version.js"), "utf8").match(/"([^"]+)"/)[1];
@@ -113,7 +137,7 @@ async function flow(vp, tag) {
   // 1 unlock
   await page.click('button[data-act="paste-key"]');
   await page.waitForSelector(".pcard", { timeout: 20000 });
-  check(`${tag}: unlock with test-token shows three products`, (await page.locator(".pcard").count()) === 3);
+  check(`${tag}: unlock with test-token shows ${N_PRODUCTS} products`, (await page.locator(".pcard").count()) === N_PRODUCTS);
   await page.waitForTimeout(3800); // toast gone
   await shot(page, `${tag}-02-home`);
   const leg = await page.locator(".foot-note .legend-line").evaluate((e) => ({ h: e.getBoundingClientRect().height, t: e.textContent.replace(/\s+/g, " ").trim() }));
@@ -256,6 +280,7 @@ async function flow(vp, tag) {
   await shot(page, `${tag}-43-orbit-industries`);
   await tab(page, "Drivers");
   await shot(page, `${tag}-44-orbit-drivers`);
+  await aiMarket(page, tag);
   await go(page, "#/settings");
   await page.waitForSelector(".settings");
   await shot(page, `${tag}-50-settings`);
@@ -280,11 +305,123 @@ async function flow(vp, tag) {
   await page.waitForSelector(".ccard");
   const off = await page.locator(".chip-line").first().innerText();
   check(`${tag}: offline reload still shows the research`, (await page.locator(".ccard").count()) === 9, off.trim());
+  await go(page, "#/p/ai-market");
+  await page.waitForSelector(".xrep");
+  await tab(page, "Creators");
+  await page.waitForSelector(".xrow");
+  check(`${tag}: offline, AI creators + market still shows its tables`, (await page.locator(".xrow").count()) > 20);
+  await go(page, "#/p/jobs");
+  await page.waitForSelector(".ccard");
   check(`${tag}: header says Offline`, /Offline/.test(await page.locator(".chip-line span").first().textContent()) || vp.width >= 760);
   await shot(page, `${tag}-60-offline`);
   await ctx.setOffline(false);
   await page.waitForTimeout(500);
   return { ctx, page, log };
+}
+
+// AI creators + market: the report view with collections
+async function aiMarket(page, tag) {
+  const noSideScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+  await go(page, "#/");
+  const line = await page.locator(".pcard", { hasText: "creators found" }).first().innerText().catch(() => "");
+  check(`${tag}: home line "N creators found, M audited, top: <name> <followers>"`, /\d+ creators found, \d+ audited, top: .+ \d[\d.]*[KMB]?/.test(line), line.split("\n").find((l) => /creators found/.test(l)) || line.slice(0, 80));
+  await go(page, "#/p/ai-market");
+  await page.waitForSelector(".xrep");
+  const tabs = ["Read first", "Chapters", "Tops", "Creators", "Discovered", "Builders", "Rivals", "Market"];
+  check(`${tag}: AI market has its 8 tabs`, (await page.locator(".seg").allTextContents()).join("|") === tabs.join("|"));
+  const bad = [];
+  let n = 80;
+  for (const t of tabs) {
+    await tab(page, t);
+    await page.waitForTimeout(250);
+    const ok = t === "Read first" ? (await page.locator(".prose-body h1").count()) === 1
+      : t === "Chapters" ? (await page.locator(".chrow").count()) >= 7
+      : t === "Tops" ? (await page.locator(".trow").count()) === 10
+      : (await page.locator(".xrow").count()) > 0;
+    if (!ok || !(await noSideScroll())) bad.push(t);
+    await shot(page, `${tag}-${n++}-mk-${t.toLowerCase().replace(/\s+/g, "-")}`);
+  }
+  check(`${tag}: every AI market tab renders, nothing wider than the screen`, bad.length === 0, bad.join(", "));
+  await tab(page, "Read first");
+  check(`${tag}: chapters keep Arabic right-to-left (dir="auto" survives the sanitiser)`, (await page.locator('.prose-body [dir="auto"]').count()) > 5);
+
+  // Tops: platform and region chips
+  await tab(page, "Tops");
+  const ytFirst = await page.locator(".trow .ctitle").first().textContent();
+  await page.locator('[data-group="plat"] .chip[data-v="tiktok"]').click();
+  await page.waitForTimeout(200);
+  const ttFirst = await page.locator(".trow .ctitle").first().textContent();
+  const lead = await page.locator(".lead-line").first().textContent();
+  check(`${tag}: Tops switches platform (YouTube -> TikTok)`, /TikTok/.test(lead) && ttFirst !== ytFirst && (await page.locator(".trow").count()) <= 10, `${ytFirst} -> ${ttFirst}`);
+  await page.locator('[data-group="reg"] .chip[data-v="Egypt"]').click();
+  await page.waitForTimeout(200);
+  const subs = await page.locator(".trow .csub").allTextContents();
+  check(`${tag}: Tops Egypt chip shows only Egypt`, subs.length > 0 && subs.every((x) => /Egypt|unknown|unverified|unclear|^\?/i.test(x)) && !subs.some((x) => /^(USA|Saudi|UAE|Kuwait)/.test(x.trim())), `${subs.length} rows`);
+  await shot(page, `${tag}-88-mk-tops-tiktok-egypt`);
+  await page.locator('[data-group="reg"] .chip[data-v="World"]').click();
+  await page.locator('[data-group="plat"] .chip[data-v="youtube"]').click();
+  await page.waitForTimeout(200);
+
+  // Creators: sort by a column, filter chip, card with the platforms table
+  await tab(page, "Creators");
+  const before = await page.locator(".xrow .ctitle").first().textContent();
+  await page.locator('.xhead [data-sort="name"]').click();
+  await page.waitForTimeout(200);
+  const names = await page.locator(".xrow .ctitle").allTextContents();
+  const sortedOk = names.slice(0, 10).every((x, i, a) => i === 0 || a[i - 1].toLowerCase().localeCompare(x.toLowerCase()) <= 0);
+  check(`${tag}: tapping a column sorts the table`, sortedOk && names[0] !== before && (await page.locator('.xhead [data-sort="name"]').getAttribute("aria-sort")) === "ascending", `${before} -> ${names[0]}`);
+  await page.locator('.xhead [data-sort="biggest_followers"]').click();
+  await page.waitForTimeout(150);
+  const all = await page.locator(".xrow").count();
+  await page.locator('[data-group="f:region"] .chip[data-v="Egypt"]').click();
+  await page.waitForTimeout(200);
+  const eg = await page.locator(".xrow").count();
+  check(`${tag}: a filter chip narrows the table`, eg > 0 && eg < all, `${all} -> ${eg}`);
+  await page.locator('[data-group="f:region"] .chip[data-v=""]').click();
+  await page.waitForTimeout(150);
+  await page.locator(".xrow").first().click();
+  await page.waitForSelector("#sheet.on");
+  await page.waitForTimeout(300);
+  check(`${tag}: a creator card opens with every field (platforms as a table, lists as bullets)`,
+    (await page.locator("#sheet .xt table").count()) > 0 && (await page.locator("#sheet .blist").count()) > 0 && (await page.locator("#sheet .xf").count()) > 8);
+  await shot(page, `${tag}-89-mk-creator-card`);
+  await page.locator("#sheet .xf", { hasText: "Platforms" }).first().scrollIntoViewIfNeeded();
+  await shot(page, `${tag}-90-mk-creator-card-platforms`);
+  await closeSheet(page);
+
+  // the test record: javascript: stays text, https becomes a safe link
+  await page.locator('[data-x="q"]').fill("zz test record");
+  await page.waitForTimeout(250);
+  check(`${tag}: search finds the test record`, (await page.locator(".xrow").count()) === 1);
+  await page.locator(".xrow").first().click();
+  await page.waitForSelector("#sheet.on");
+  await page.waitForTimeout(250);
+  const sheet = page.locator("#sheet");
+  const unsafe = await sheet.locator('a[href^="javascript"], a[href^="http:"], [onerror], img').count();
+  const okLink = sheet.locator('a[href="https://example.com/ok"]');
+  const safe = (await okLink.count()) === 1 && (await okLink.getAttribute("target")) === "_blank" && (await okLink.getAttribute("rel")) === "noopener noreferrer";
+  const txt = await sheet.innerText();
+  check(`${tag}: a javascript: URL renders as text, https as a link that opens outside`,
+    unsafe === 0 && safe && txt.includes("javascript:alert(1)") && txt.includes("<img src=x") && (await sheet.locator('a[href="https://example.com/inline"]').count()) === 1, `unsafe ${unsafe}, https ok ${safe}`);
+  await shot(page, `${tag}-91-mk-unsafe-links`);
+  await closeSheet(page);
+  await page.locator('[data-x="q"]').fill("");
+  await page.waitForTimeout(150);
+
+  // Discovered: a scout record with a deep audit opens it
+  await tab(page, "Discovered");
+  if (!(await page.locator(".xmore[open]").count())) await page.locator(".xmore summary").click();
+  await page.locator('[data-group="f:deep_audit"] .chip[data-v="Deep audit"]').click();
+  await page.waitForTimeout(200);
+  await page.locator(".xrow").first().click();
+  await page.waitForSelector("#sheet.on");
+  await page.locator('#sheet [data-x="open"]').click();
+  await page.waitForTimeout(400);
+  check(`${tag}: a discovered card opens its deep audit`, /Creators \(audited\)|Builders like you|Rivals/.test(await page.locator("#sheet .eyebrow").first().textContent()));
+  await shot(page, `${tag}-92-mk-discovered-to-audit`);
+  await closeSheet(page);
+  await page.locator('[data-group="f:deep_audit"] .chip[data-v=""]').click();
+  await page.waitForTimeout(150);
 }
 
 // ---------- run ----------
@@ -419,12 +556,12 @@ const desk = await flow({ width: 1280, height: 800 }, "desk");
   await fetch(`${BASE}/__mock/fail`);
   await page.click('[data-act="retry"]');
   await page.waitForSelector(".pcard", { timeout: 15000 });
-  check("Retry after the failure brings the research", (await page.locator(".pcard").count()) === 3);
+  check("Retry after the failure brings the research", (await page.locator(".pcard").count()) === N_PRODUCTS);
   const w = await page.locator(".banner.warn").innerText().catch(() => "");
   check("key pasted 350 days ago, no readable expiry header: estimated warning", /may end around/.test(w), w.split("\n")[0]);
   await page.evaluate(() => { location.hash = "#/p/%E0%A4%A"; });
   await page.waitForTimeout(500);
-  check("a malformed #hash falls back to home, no error", (await page.locator(".pcard").count()) === 3 && !log.errors.some((e) => /URI/.test(e)), log.errors.slice(0, 2).join(" | "));
+  check("a malformed #hash falls back to home, no error", (await page.locator(".pcard").count()) === N_PRODUCTS && !log.errors.some((e) => /URI/.test(e)), log.errors.slice(0, 2).join(" | "));
   await ctx.close();
 }
 

@@ -1,9 +1,11 @@
 // The report view (AI Egypt, and any later product with a data.json and chapters): start page, chapter reader,
 // company table with shortlist and sort, company card, pay bands and the engineers section. No date filter.
+// A product whose data.json declares `collections` gets the generic tabs of views/collections.js instead.
 import * as R from "../rules.js";
 import * as store from "../store.js";
 import * as C from "../charts.js";
 import { sanitize } from "../sanitize.js";
+import { render as renderCollections } from "./collections.js";
 import { esc, g, badge, chips, segs, openSheet, generic, humanKey, linkOut, brief, $, $$ } from "../ui.js";
 
 const TABS = [{ v: "start", label: "Start" }, { v: "read", label: "Read" }, { v: "companies", label: "Companies" }, { v: "pay", label: "Pay" }, { v: "people", label: "People" }];
@@ -90,6 +92,7 @@ export async function render(root, p, r, ctx) {
   const chaptersList = arr(d.chapters).filter((c) => c && c.file);
 
   if (r.sub === "ch") return chapter(root, p, chaptersList, +r.arg || 0);
+  if (Array.isArray(d.collections)) return renderCollections(root, p, r, ctx, d);
 
   let tab = ctx.pref(`${p.id}.tab`, "start");
   if (!TABS.some((t) => t.v === tab)) tab = "start";
