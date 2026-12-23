@@ -50,6 +50,8 @@ export function go(path) { if (location.hash !== "#" + path) location.hash = pat
 
 // The front page (view "eyes") takes the whole screen; everything else is a report.
 const eyesOf = (m) => m?.products.find((p) => p.view === "eyes") || null;
+const shaOf = (p) => p?.files.find((f) => f.path === "eyes/index.html")?.sha256 || "";
+let shownPage = ""; // which copy of the front page is on the screen
 const reportsOf = (m) => (m?.products || []).filter((p) => p.view !== "eyes");
 
 // ---------- chrome ----------
@@ -263,8 +265,9 @@ export async function render() {
   if (r.name === "home" && eyesOf(store.manifest())) {
     const p = eyesOf(store.manifest());
     document.title = "MK Research";
-    // new data for the reports, a sync state: the page he is in stays as it is
-    if (document.querySelector(".eyes-root iframe")) return;
+    // new data for the reports, a sync state: the page he is in stays as it is. A new front page (the new morning) takes its place.
+    if (document.querySelector(".eyes-root iframe") && shownPage === shaOf(p)) return;
+    shownPage = shaOf(p);
     app.innerHTML = `<div id="view" class="eyes-root" tabindex="-1"></div>`;
     try {
       const mod = await VIEWS.eyes();

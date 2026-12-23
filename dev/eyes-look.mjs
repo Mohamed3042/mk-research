@@ -49,7 +49,9 @@ for (const [name, w, h, touch] of [["phone", 390, 844, true], ["small", 360, 740
   await page.waitForSelector(".eyes-root iframe", { timeout: 8000 });
   f = await inFrame();
   ok(`${name}: opens without internet`, true);
-  const real = errs.filter((x) => !/ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(x));
+  // "GPU stall due to ReadPixels" is the graphics driver talking about the headless browser's own copy of the
+  // WebGL picture (the page never calls readPixels): a speed hint, not a fault of the page.
+  const real = errs.filter((x) => !/ERR_INTERNET_DISCONNECTED|Failed to load resource|GL Driver Message .*GPU stall due to ReadPixels/.test(x));
   ok(`${name}: console clean`, real.length === 0, real.join(" | "));
   await ctx.close();
 }
