@@ -29,9 +29,14 @@ addEventListener("resize", () => {
   if (frame?.isConnected) frame.contentWindow.postMessage({ mkrInsets: insets() }, "*");
 });
 
-export async function render(root, p, { go, seq }) {
+/** The stored page; null when this shell's CSP does not name all its scripts and styles (another version's page). */
+export async function page() {
   const html = await store.text(PAGE);
-  if (!seq()) return;
+  const csp = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || "";
+  return (await R.cspNames(csp, html)) ? html : null;
+}
+
+export function render(root, html, { go }) {
   leave = () => go("/reports");
   const told = esc(JSON.stringify({ ...insets(), ask: R.ASK_URL }));
   frame = document.createElement("iframe");
