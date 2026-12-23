@@ -1,6 +1,6 @@
 /* MK Research. Tokens, fonts and chart style from MK Launcher's DESIGN.md (Classic, "The Lit Control Room"):
    warm near-black room, frosted glass, one pill per place, amber only for links/focus/selection, DM Sans 400/600,
-   Cormorant Garamond only for the wordmark and section heads. Light theme is Milk (never pure white). */
+   Cormorant Garamond only for the wordmark and section heads. Dark only since 1.3.0: the owner wants it dark. */
 @font-face { font-family: "DM Sans"; src: url("fonts/dm-sans-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "DM Sans"; src: url("fonts/dm-sans-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
 @font-face { font-family: "Cormorant Garamond"; src: url("fonts/cormorant-garamond-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
@@ -18,18 +18,6 @@
   --serif: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --r-control: 12px; --r-panel: 18px; --r-big: 24px; --r-sheet: 26px;
-}
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-    --room: #efe9df; --glass: rgb(255 252 246 / 0.55); --glass-2: rgb(255 252 246 / 0.8); --glass-3: rgb(255 252 246 / 0.95);
-    --float: rgb(244 239 231 / 0.94); --solid: #f3eee5; --line: rgb(22 20 18 / 0.09); --line-2: rgb(22 20 18 / 0.2);
-    --ink: #161412; --ink-2: #4f4a44; --ink-3: #6b655e; --amber: #9a5b12; --amber-ink: #fbfaf8; --amber-wash: rgb(154 91 18 / 0.12);
-    --pill: #161412; --pill-ink: #fbfaf8; --up: #13915a; --warn: #a86f00; --down: #cf3b2e;
-    --c1: #b9711c; --c2: #1f8a75; --c3: #b8475f; --c4: #6a58c9; --c5: #4f8a2f; --c6: #8f7426; --c7: #c25a2a; --c8: #2f78ad;
-    --heat: 176 106 26; --glow: #c98a3c;
-    --shadow: 0 18px 44px -22px rgb(40 30 20 / 0.32), 0 2px 6px -2px rgb(40 30 20 / 0.1);
-  }
 }
 
 * { box-sizing: border-box; }
@@ -639,3 +627,10 @@ ol.tops { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .xnotes .xn { margin-top: 3px; color: var(--ink); }
 .xnk { color: var(--ink-3); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; margin-right: 4px; }
 .xnotes .kv { margin: 2px 0; font-size: 13px; }
+
+/* ---------- the front page: a frame over the whole screen (views/eyes.js) ---------- */
+#view.eyes-root { position: fixed; inset: 0; z-index: 10; padding: 0; background: #050505; outline: none; }
+.eyes-root iframe { display: block; width: 100%; height: 100%; border: 0; background: #050505; color-scheme: normal; }
+.inset-probe { position: fixed; visibility: hidden; pointer-events: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.open-now { margin-top: 18px; }
+.open-now + .sub { margin: 8px 0 22px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }

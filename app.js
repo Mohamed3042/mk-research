@@ -10,6 +10,7 @@ const VIEWS = {
   timeseries: () => import("./views/timeseries.js"),
   report: () => import("./views/report.js"),
   playbook: () => import("./views/playbook.js"),
+  eyes: () => import("./views/eyes.js"),
 };
 const generic = () => import("./views/generic.js");
 
@@ -42,9 +43,14 @@ function parseRoute() {
   try { parts = h.split("/").filter(Boolean).map(decodeURIComponent); } catch { return { name: "home" }; } // malformed %
   if (parts[0] === "p" && parts[1]) return { name: "product", id: parts[1], sub: parts[2] || "", arg: parts.slice(3).join("/") };
   if (parts[0] === "settings") return { name: "settings" };
+  if (parts[0] === "reports") return { name: "reports" };
   return { name: "home" };
 }
 export function go(path) { if (location.hash !== "#" + path) location.hash = path; else render(); }
+
+// The front page (view "eyes") takes the whole screen; everything else is a report.
+const eyesOf = (m) => m?.products.find((p) => p.view === "eyes") || null;
+const reportsOf = (m) => (m?.products || []).filter((p) => p.view !== "eyes");
 
 // ---------- chrome ----------
 function chipText() {
@@ -68,8 +74,8 @@ function updateChip() {
 
 function navItems() {
   const m = store.manifest();
-  const items = [{ href: "#/", label: "Home", glyph: "home", key: "home" }];
-  for (const p of m?.products || []) items.push({ href: `#/p/${p.id}`, label: p.short, glyph: viewGlyph(p.view), key: p.id });
+  const items = [{ href: "#/", label: eyesOf(m) ? "Now" : "Home", glyph: "home", key: "home" }];
+  for (const p of reportsOf(m)) items.push({ href: `#/p/${p.id}`, label: p.short, glyph: viewGlyph(p.view), key: p.id });
   return items;
 }
 function frame(title, body, { back = "", active = "home", actions = "" } = {}) {
@@ -118,12 +124,17 @@ function keyButtons() {
 }
 
 // ---------- unlock ----------
+function openNow() {
+  return `<a class="btn primary big open-now" href="${esc(R.OPEN_URL)}" target="_blank" rel="noopener noreferrer">Open it now</a>
+      <p class="sub center">Uses your Claude login. No key.</p>`;
+}
 function homeScreenFirstHtml() {
   return `<section class="unlock" aria-labelledby="unlock-h">
     <div class="unlock-card a2hs">
       <img class="unlock-logo" src="icons/icon.svg" alt="" width="72" height="72">
       <h1 id="unlock-h"><span class="wordmark">MK Research</span></h1>
-      <p class="lede"><b>Add to Home Screen first.</b> On iPhone the key has to be pasted inside the Home Screen app; a key pasted here in Safari stays in Safari.</p>
+      <p class="lede"><b>To keep it in this app, add it to the Home Screen first.</b> On iPhone the key has to be pasted inside the Home Screen app; a key pasted here in Safari stays in Safari.</p>
+      ${openNow()}
       <ol class="steps">
         <li><span class="n">1</span><div><p class="step-t">Tap ${g("share", "inl")} <b>Share</b></p><p class="sub">The square with an arrow, in Safari's bar.</p></div></li>
         <li><span class="n">2</span><div><p class="step-t">Tap <b>Add to Home Screen</b></p><p class="sub">Scroll the list down if you don't see it, then tap <b>Add</b>.</p></div></li>
@@ -138,6 +149,7 @@ function unlockHtml() {
     <div class="unlock-card">
       <img class="unlock-logo" src="icons/icon.svg" alt="" width="72" height="72">
       <h1 id="unlock-h"><span class="wordmark">MK Research</span></h1>
+      ${openNow()}
       <p class="lede">Your research, private to you. Make a read-only key once, then paste it. No typing.</p>
       <ol class="steps">
         <li><span class="n">1</span><div><a class="btn big" href="${esc(R.KEY_URL)}" target="_blank" rel="noopener noreferrer" data-act="get-key">${g("key")}Get key</a>
@@ -182,7 +194,7 @@ function keyError(code, message) {
 // ---------- home ----------
 function homeHtml() {
   const m = store.manifest();
-  const cards = m.products.map((p) => `<a class="pcard" href="#/p/${esc(p.id)}">
+  const cards = reportsOf(m).map((p) => `<a class="pcard" href="#/p/${esc(p.id)}">
       <span class="picon v-${esc(viewGlyph(p.view))}">${g(viewGlyph(p.view))}</span>
       <span class="pbody"><span class="ptitle">${esc(p.title)}</span>
         <span class="phead">${esc(p.headline || "")}</span>
@@ -248,10 +260,26 @@ export async function render() {
     updateChip();
     return;
   }
+  if (r.name === "home" && eyesOf(store.manifest())) {
+    const p = eyesOf(store.manifest());
+    document.title = "MK Research";
+    // new data for the reports, a sync state: the page he is in stays as it is
+    if (document.querySelector(".eyes-root iframe")) return;
+    app.innerHTML = `<div id="view" class="eyes-root" tabindex="-1"></div>`;
+    try {
+      const mod = await VIEWS.eyes();
+      await mod.render($("#view"), p, { go, seq: () => seq === renderSeq });
+    } catch (e) {
+      if (seq !== renderSeq) return;
+      console.warn("front page failed", e?.name);
+      go("/reports");
+    }
+    return;
+  }
   if (r.name === "settings") {
     const body = await settingsHtml();
     if (seq !== renderSeq) return;
-    app.innerHTML = frame("Settings", body, { back: "#/", active: "settings" });
+    app.innerHTML = frame("Settings", body, { back: eyesOf(store.manifest()) ? "#/reports" : "#/", active: "settings" });
     document.title = "Settings · MK Research";
     updateChip();
     return;
@@ -261,7 +289,8 @@ export async function render() {
     if (!p) { go("/"); return; }
     const mod = await (VIEWS[p.view] || generic)();
     if (seq !== renderSeq) return;
-    const back = r.sub ? `#/p/${p.id}` : "#/";
+    if (p.view === "eyes") { go("/"); return; }
+    const back = r.sub ? `#/p/${p.id}` : eyesOf(store.manifest()) ? "#/reports" : "#/";
     const sub = mod.title?.(p, r) || p.short;
     app.innerHTML = frame(sub, `<div class="loading"><div class="spinner"></div></div>`, { back, active: p.id, actions: mod.actions?.(p, r) || "" });
     document.title = `${p.short} · MK Research`;
@@ -275,7 +304,7 @@ export async function render() {
     }
     return;
   }
-  app.innerHTML = frame("MK Research", homeHtml(), { active: "home" });
+  app.innerHTML = frame("MK Research", homeHtml(), { active: eyesOf(store.manifest()) ? "" : "home" });
   document.title = "MK Research";
   updateChip();
 }

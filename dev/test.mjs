@@ -33,6 +33,10 @@ rmSync(TMP, { recursive: true, force: true });
 mkdirSync(TMP, { recursive: true });
 mkdirSync(SHOTS, { recursive: true });
 cpSync(SRC_DATA, join(TMP, "data"), { recursive: true });
+// here the reports are the home; the front page (view "eyes") has its own test, dev/eyes-look.mjs, run at the end
+const FRONT = JSON.parse(readFileSync(join(TMP, "data/manifest.json"), "utf8"));
+const hasFront = FRONT.products.some((p) => p.view === "eyes");
+writeFileSync(join(TMP, "data/manifest.json"), JSON.stringify({ ...FRONT, products: FRONT.products.filter((p) => p.view !== "eyes") }));
 const N_PRODUCTS = JSON.parse(readFileSync(join(TMP, "data/manifest.json"), "utf8")).products.length;
 
 // a test-only record with unsafe links, added to the copy of the data (never to the real data): a javascript: URL
@@ -448,6 +452,7 @@ const desk = await flow({ width: 1280, height: 800 }, "desk");
   const key = JSON.parse(readFileSync(join(TMP, "data/jobs/key_series.json"), "utf8")).series;
   const s = key.find((x) => /usd|dollar/i.test(x.label + x.unit)) || key[0];
   const sources = JSON.parse(readFileSync(join(dirname(PUBLISHER), "sources.json"), "utf8"));
+  sources.products = sources.products.filter((p) => p.view !== "eyes");
   const brain = resolve(dirname(PUBLISHER), "..", "..");
   const jobs = sources.products.find((p) => p.id === "jobs");
   const csvPath = resolve(brain, jobs.sources.key_series);
@@ -531,7 +536,7 @@ const desk = await flow({ width: 1280, height: 800 }, "desk");
   await page.goto(URL0);
   await page.waitForSelector(".unlock");
   const t = await page.locator(".unlock").innerText();
-  check("iOS Safari tab: first screen is Add to Home Screen (Share, Add to Home Screen, open)", /Add to Home Screen first/.test(t) && /Share/.test(t) && /Open\s+MK Research/i.test(t) && (await page.locator('[data-act="paste-key"]').count()) === 0);
+  check("iOS Safari tab: first screen is Open it now, then Add to Home Screen (Share, Add to Home Screen, open)", /Open it now/.test(t) && /add it to the\s+Home Screen first/i.test(t) && /Share/.test(t) && /Open\s+MK Research/i.test(t) && (await page.locator('[data-act="paste-key"]').count()) === 0);
   await shot(page, "phone-05-ios-add-to-home");
   await page.click('[data-act="safari-anyway"]');
   check("iOS: Continue in Safari anyway shows the key steps", (await page.locator('[data-act="paste-key"]').count()) === 1);
@@ -602,6 +607,16 @@ for (const [name, r] of [["phone", phone], ["desk", desk]]) {
 
 await browser.close();
 await mock.close();
+
+// the front page inside the app, and the CSP that lets exactly this page run
+if (hasFront) {
+  for (const [name, args] of [["the CSP names the front page's scripts", ["dev/eyes-hashes.mjs", "--check"]], ["the front page in the app (dev/eyes-look.mjs)", ["dev/eyes-look.mjs"]]]) {
+    let out = "", ok = false;
+    try { out = execFileSync(process.execPath, args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); ok = true; }
+    catch (e) { out = String(e.stdout || "") + String(e.stderr || ""); }
+    check(name, ok, ok ? "" : out.split("\n").filter((l) => !/^PASS/.test(l)).join(" | ").slice(0, 600));
+  }
+}
 writeFileSync(join(SHOTS, "results.txt"), results.join("\n") + `\n\n${results.length - failed} passed, ${failed} failed\n`);
 console.log(`\n${results.length - failed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

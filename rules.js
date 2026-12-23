@@ -2,6 +2,10 @@
 
 export const REPO = "Mohamed3042/mk-research-data";
 export const REPO_NAME = REPO.split("/")[1];
+// The same front page as a private page in his Claude account: opens with the Claude login, no key needed, and there
+// "Ask anything" answers with a web search. Nobody else can open it.
+export const OPEN_URL = "https://claude.ai/artifact/BnXpgFTyDvNvWyKHFBiL7o";
+export const ASK_URL = OPEN_URL + "#ask";
 export const TAGS = ["Confirmed", "Likely", "Unverified"];
 
 // GitHub's own pre-filled form for a fine-grained token (docs: "Pre-filling fine-grained personal access token
