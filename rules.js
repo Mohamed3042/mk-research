@@ -111,6 +111,26 @@ export function changedProducts(oldM, newM) {
   }).map((p) => p.id);
 }
 
+// ---------- the front page and the CSP ----------
+// The scripts and styles a page carries in itself, as the browser hashes them. Blocks of data (JSON) never run.
+export function inlineCode(html) {
+  const all = (tag) => [...html.matchAll(new RegExp(`<${tag}(\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, "gi"))]
+    .filter((m) => !/\bsrc=|application\/json/i.test(m[1] || "")).map((m) => m[2].replace(/\r\n?/g, "\n"));
+  return { script: all("script"), style: all("style") };
+}
+// Does this CSP name every one of them? If not, the browser blocks the page and the screen stays empty.
+export async function cspNames(csp, html) {
+  const code = inlineCode(html);
+  for (const [name, texts] of [["script-src", code.script], ["style-src", code.style]]) {
+    const named = csp.split(";").map((d) => d.trim().split(/\s+/)).find((d) => d[0] === name) || [];
+    for (const text of texts) {
+      const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+      if (!named.includes(`'sha256-${btoa(String.fromCharCode(...h))}'`)) return false;
+    }
+  }
+  return true;
+}
+
 // ---------- time and ranges ----------
 export const year = (d) => +String(d).slice(0, 4);
 export function presets(minY, maxY) {

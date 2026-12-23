@@ -52,6 +52,7 @@ export function go(path) { if (location.hash !== "#" + path) location.hash = pat
 const eyesOf = (m) => m?.products.find((p) => p.view === "eyes") || null;
 const shaOf = (p) => p?.files.find((f) => f.path === "eyes/index.html")?.sha256 || "";
 let shownPage = ""; // which copy of the front page is on the screen
+let sentToReports = false; // he sees the reports only because the stored front page cannot run here
 const reportsOf = (m) => (m?.products || []).filter((p) => p.view !== "eyes");
 
 // ---------- chrome ----------
@@ -248,6 +249,7 @@ export async function render() {
   const seq = ++renderSeq;
   const r = parseRoute();
   A.route = r;
+  if (r.name !== "reports") sentToReports = false;
   closeSheet(true);
   if (!store.token()) { app.innerHTML = unlockHtml(); document.title = "MK Research"; return; }
   if (!store.manifest()) {
@@ -266,17 +268,20 @@ export async function render() {
     const p = eyesOf(store.manifest());
     document.title = "MK Research";
     // new data for the reports, a sync state: the page he is in stays as it is. A new front page (the new morning) takes its place.
-    if (document.querySelector(".eyes-root iframe") && shownPage === shaOf(p)) return;
+    const onScreen = () => document.querySelector(".eyes-root iframe");
+    if (onScreen() && shownPage === shaOf(p)) return;
+    let mod, html = null;
+    try { mod = await VIEWS.eyes(); html = await mod.page(); } catch (e) { console.warn("front page failed", e?.name); }
+    if (seq !== renderSeq) return;
+    if (!html) {
+      // This shell cannot run the stored page: a page on the screen stays. Without one, the reports (key card, "New
+      // version"); replace, so that Back does not lead here again.
+      if (!onScreen()) { sentToReports = true; location.replace("#/reports"); }
+      return;
+    }
     shownPage = shaOf(p);
     app.innerHTML = `<div id="view" class="eyes-root" tabindex="-1"></div>`;
-    try {
-      const mod = await VIEWS.eyes();
-      await mod.render($("#view"), p, { go, seq: () => seq === renderSeq });
-    } catch (e) {
-      if (seq !== renderSeq) return;
-      console.warn("front page failed", e?.name);
-      go("/reports");
-    }
+    mod.render($("#view"), html, { go });
     return;
   }
   if (r.name === "settings") {
@@ -351,6 +356,10 @@ store.events.addEventListener("data", (e) => {
     const names = changed.map((id) => store.product(id)?.short || id).join(", ");
     toast(`New data: ${names}`, { ms: 5000 });
   }
+  const r = parseRoute();
+  // he reads a report and the news is not in it: it stays as it is, open cards and all
+  if (!first && r.name === "product" && !changed.includes(r.id)) { updateChip(); return; }
+  if (sentToReports && changed.includes(eyesOf(store.manifest())?.id)) { location.replace("#/"); return; } // perhaps this one runs
   render();
 });
 let lastCode = "";

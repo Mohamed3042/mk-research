@@ -5,15 +5,15 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
+import { inlineCode } from "../rules.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const INDEX = join(HERE, "..", "index.html");
 const sha = (s) => `'sha256-${createHash("sha256").update(s, "utf8").digest("base64")}'`;
 
 export function hashesOf(html) {
-  const all = (tag) => [...html.matchAll(new RegExp(`<${tag}(\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, "gi"))]
-    .filter((m) => !/\bsrc=|application\/json/i.test(m[1] || "")).map((m) => sha(m[2].replace(/\r\n?/g, "\n")));
-  return { script: all("script"), style: all("style") };
+  const code = inlineCode(html); // the same rule the app itself checks a page with
+  return { script: code.script.map(sha), style: code.style.map(sha) };
 }
 export const cspOf = (index) => index.match(/Content-Security-Policy" content="([^"]+)"/)?.[1] || "";
 export function withHashes(csp, h) {

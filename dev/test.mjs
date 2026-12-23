@@ -86,6 +86,11 @@ check("CSP has base-uri, form-action and object-src 'none'", ["base-uri 'none'",
   const now = Date.UTC(2027, 0, 1), savedAt = now - 350 * 864e5;
   const est = R.expiryWarning({ savedAt, now }), hdr = R.expiryWarning({ savedAt, header: now + 200 * 864e5, now });
   check("expiry: paste date + 366 days is the main path; a readable header refines it", est?.estimated === true && est.days === 16 && hdr === null && R.expiryWarning({ savedAt: now, now }) === null);
+  const { hashesOf, withHashes } = await import("./eyes-hashes.mjs");
+  const own = `<style>a{}</style>\r\n<script type="application/json">{"n":1}</script><script>\r\nlet a = "é";\r\n</script><script>b()</script>`;
+  const names = withHashes("default-src 'self'; style-src 'self'; script-src 'self'", hashesOf(own));
+  const runs = await Promise.all([own, own.replace(/\r/g, ""), own.replace('"n":1', '"n":2'), own.replace("b()", "c()"), own.replace("a{}", "b{}")].map((x) => R.cspNames(names, x)));
+  check("a page runs here only if the CSP names every script and style (its data may change)", runs.join() === "true,true,true,false,false" && !(await R.cspNames("", own)), runs.join());
   check("presets: short labels", R.presets(2008, 2026).map((x) => x.label).join(" ") === "10–14 15–19 19–23 24–26 All");
 }
 

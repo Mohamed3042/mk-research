@@ -29,7 +29,7 @@ function expiryHeader(days) {
 }
 
 export function start({ port = 8765, data = resolve(SHELL_ROOT, "..", "mk-research-data"), expiresDays = null, quiet = true } = {}) {
-  const cfg = { data: resolve(data), expiresDays, hits: [], fail: null, swBump: 0 };
+  const cfg = { data: resolve(data), expiresDays, hits: [], fail: null, over: {}, swBump: 0 }; // over: path -> bytes served instead of the file
   const KEYS = new Set(["test-token", "wide-token"]);
   const auth = (req) => { const m = /^Bearer (.+)$/.exec(req.headers.authorization || ""); return m && KEYS.has(m[1]) ? m[1] : ""; };
   const server = createServer(async (req, res) => {
@@ -63,7 +63,7 @@ export function start({ port = 8765, data = resolve(SHELL_ROOT, "..", "mk-resear
         const full = inside(cfg.data, rel);
         if (!full || full.includes(`${sep}.git`)) { res.writeHead(404); return res.end('{"message":"Not Found"}'); }
         let body;
-        try { if (!(await stat(full)).isFile()) throw new Error(); body = await readFile(full); }
+        try { if (!(await stat(full)).isFile()) throw new Error(); body = cfg.over[rel] || await readFile(full); }
         catch { res.writeHead(404, { "Content-Type": "application/json" }); return res.end('{"message":"Not Found"}'); }
         const etag = `"${createHash("sha1").update(body).digest("hex")}"`;
         const headers = { "Content-Type": "application/vnd.github.raw", ETag: etag, "Cache-Control": "private, max-age=60" };
