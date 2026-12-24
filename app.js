@@ -268,6 +268,9 @@ const offerMorning = (on) => offer("morning", "open-morning", "New morning: tap 
 // the word about another version (below) stands only on the home route, and carries this button itself
 const versionWord = () => (parseRoute().name === "home" ? $(".needs-version") : null);
 const offerVersion = () => offer("update", "reload-new", "New version: tap to reload", !!newWorker && !versionWord());
+// everywhere else the key card says it (keyBanner); the front page has no place for that card, so it is one tap to Settings
+const keyEnded = () => ["token", "access"].includes(store.status().code);
+const offerKey = () => offer("key", "open-settings", "Your key has ended: tap for Settings", keyEnded() && parseRoute().name === "home" && onScreen());
 
 // ---------- a front page made for another version of this app ----------
 // The CSP of this version does not name its scripts, so it cannot run here. He is told, and never sent into the reports.
@@ -298,7 +301,7 @@ export async function render() {
   const r = parseRoute();
   A.route = r;
   closeSheet(true);
-  if (r.name !== "home" || !store.token() || !store.manifest()) { offerMorning(false); openNew = false; offerVersion(); }
+  if (r.name !== "home" || !store.token() || !store.manifest()) { offerMorning(false); openNew = false; offerVersion(); offerKey(); }
   if (!store.token()) { app.innerHTML = unlockHtml(); document.title = "MK Research"; return; }
   if (!store.manifest()) {
     const st = store.status();
@@ -340,6 +343,7 @@ export async function render() {
     app.innerHTML = `<div id="view" class="eyes-root" tabindex="-1"></div>`;
     mod.render($("#view"), page.html, { go });
     offerVersion();
+    offerKey();
     return;
   }
   if (r.name === "settings") {
@@ -384,6 +388,7 @@ document.addEventListener("click", async (e) => {
   else if (act === "safari-anyway") { e.preventDefault(); try { sessionStorage.setItem(SAFARI_OK, "1"); } catch { /* fine */ } render(); }
   else if (act === "retry") { e.preventDefault(); a.disabled = true; lastSync = Date.now(); await store.sync({ force: true }); }
   else if (act === "reload-new") { e.preventDefault(); a.disabled = true; newWorker?.postMessage({ type: "skip-waiting" }); }
+  else if (act === "open-settings") { e.preventDefault(); go("/settings"); }
   else if (act === "open-morning") { e.preventDefault(); a.disabled = true; openNew = true; render(); }
   else if (act === "look-again") { e.preventDefault(); if (!worker) { location.reload(); return; } lastSync = Date.now(); store.sync({ force: true }); lookForVersion(); }
   else if (act === "sync-now") {
@@ -410,7 +415,7 @@ async function syncNow(force = false) {
   lastSync = Date.now();
   await store.sync();
 }
-store.events.addEventListener("state", () => { updateChip(); updateVersionWord(); });
+store.events.addEventListener("state", () => { updateChip(); updateVersionWord(); offerKey(); });
 store.events.addEventListener("data", (e) => {
   const { changed, first } = e.detail;
   const r = parseRoute();

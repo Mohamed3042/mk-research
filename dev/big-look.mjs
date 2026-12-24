@@ -60,10 +60,15 @@ await Promise.all([["phone", 390, 844, true], ["land", 844, 390, true], ["wide",
     await shot(page, `big-${name}-2-arabic`);
     await page.close(); page = await open(); f = await inside(page);
     ok(`${name}: opened again it is Arabic`, (await f.evaluate(() => document.documentElement.lang)) === "ar");
-    s.cfg.over = research({ front: next }); await page.evaluate(() => dispatchEvent(new Event("online")));
+    s.cfg.fail = { path: "manifest.json", status: 401 }; await page.evaluate(() => dispatchEvent(new Event("online")));
+    ok(`${name}: his key has ended: one button says it`, await page.waitForSelector("#key", { timeout: 15000 }).then(() => true, () => false));
+    await page.waitForTimeout(1500); await shot(page, `big-${name}-5-key`);
+    let hidden = await covered(page, f); ok(`${name}: and it covers no control of the first screen`, hidden.length === 0, hidden.join(", "));
+    s.cfg.fail = null; s.cfg.over = research({ front: next }); await page.evaluate(() => dispatchEvent(new Event("online")));
     ok(`${name}: a new morning waits for his tap`, await page.waitForSelector("#morning", { timeout: 15000 }).then(() => true, () => false));
     await page.waitForTimeout(1500); await shot(page, `big-${name}-3-new-morning`);
-    let hidden = await covered(page, f); ok(`${name}: the button covers no control of the first screen`, hidden.length === 0, hidden.join(", "));
+    ok(`${name}: with a good key that word is gone`, !(await page.$("#key")));
+    hidden = await covered(page, f); ok(`${name}: the button covers no control of the first screen`, hidden.length === 0, hidden.join(", "));
     await f.evaluate((x) => { location.hash = x; }, id); for (let i = 0; i < 25 && !(await f.locator("[data-k=truth].lit").count()); i++) await page.waitForTimeout(400);
     ok(`${name}: and does not ask that guess again`, (await f.locator("[data-k=letgo].lit").count()) === 0 && (await f.locator("[data-k=truth].lit").count()) === 1);
     await page.waitForTimeout(400); await shot(page, `big-${name}-4-inside`);
@@ -73,7 +78,7 @@ await Promise.all([["phone", 390, 844, true], ["land", 844, 390, true], ["wide",
     await page.click("#morning"); await page.waitForSelector(".eyes-root iframe:not([data-old])", { timeout: 15000 }); f = await inside(page); ok(`${name}: his tap opens it, still in Arabic`, (await f.evaluate(() => document.documentElement.lang)) === "ar" && !(await page.$("#morning")));
     await page.evaluate(() => { location.hash = "#/settings"; }); await page.waitForSelector('[data-act="forget"]'); await page.click('[data-act="forget"]'); await page.click('[data-act="forget"]'); await page.waitForSelector(".unlock"); await page.waitForTimeout(500);
     ok(`${name}: Forget key forgets what he marked`, await page.evaluate(() => localStorage.getItem("mkr-kept") === null));
-    const real = said.filter((x) => !/GL Driver Message/.test(x)); ok(`${name}: nothing blocked, console clean`, real.length === 0, real[0] || "");
+    const real = said.filter((x) => !/GL Driver Message|status of 401/.test(x)); ok(`${name}: nothing blocked, console clean`, real.length === 0, real[0] || "");
   } catch (e) { ok(`${name}: runs to its end`, false, e.message.split("\n")[0]); }
   await ctx.close(); await s.close();
 }));
