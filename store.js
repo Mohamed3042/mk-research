@@ -135,12 +135,14 @@ export const lastChecked = () => +ls.get(K.checked) || 0;
 export const status = () => ({ error: S.lastError, code: S.lastCode, syncing: !!S.syncing });
 export const hasFile = (path) => !!S.manifest?.products.some((p) => p.files.some((f) => f.path === path));
 
-export async function text(path) {
+/** A stored file with its own checksum: { path, sha256, body }. */
+export async function file(path) {
   const d = await db();
   const row = await ask(d.transaction("files").objectStore("files").get(path));
   if (!row) throw new SourceError("no-data");
-  return row.body;
+  return row;
 }
+export const text = async (path) => (await file(path)).body;
 export async function json(path) {
   if (S.parsed.has(path)) return S.parsed.get(path);
   const v = JSON.parse(await text(path));
@@ -213,9 +215,11 @@ export function sync({ force = false } = {}) {
   return S.syncing;
 }
 
-// Forget the key and everything read with it.
-export async function forget() {
+// Forget the key and everything read with it. marks: also what he marked on the front page (kept by views/door.js), when he
+// asked for it himself; a key this app refuses goes without that. The front page must have left the screen before.
+export async function forget({ marks = false } = {}) {
   for (const k of Object.values(K)) if (k !== K.api) ls.del(k);
+  if (marks) ls.del("mkr-kept");
   S.manifest = null; S.parsed.clear(); S.lastError = ""; S.lastCode = "";
   try {
     const d = await db();

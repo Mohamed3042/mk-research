@@ -51,8 +51,9 @@ export function go(path) { if (location.hash !== "#" + path) location.hash = pat
 // The front page (view "eyes") takes the whole screen; everything else is a report.
 const eyesOf = (m) => m?.products.find((p) => p.view === "eyes") || null;
 const shaOf = (p) => p?.files.find((f) => f.path === "eyes/index.html")?.sha256 || "";
+const onScreen = () => !!document.querySelector(".eyes-root iframe");
 let shownPage = ""; // which copy of the front page is on the screen
-let sentToReports = false; // he sees the reports only because the stored front page cannot run here
+let openNew = false; // he tapped "New morning": the stored page may take the place of the one on the screen
 const reportsOf = (m) => (m?.products || []).filter((p) => p.view !== "eyes");
 
 // ---------- chrome ----------
@@ -237,10 +238,57 @@ async function settingsHtml() {
       </dl>
       ${keyButtons()}
       <button type="button" class="btn danger wide" data-act="forget">Forget key</button>
-      <p class="sub">Forget key removes the key and all research from this phone.</p>
+      <p class="sub">Forget key removes the key, all research and everything you marked from this phone.</p>
     </div>
     <p class="ver">App ${esc(VERSION)}${store.DEV ? " · dev mock" : ""}</p>
   </section>`;
+}
+
+// ---------- offers: one tap at the top of the screen, and nothing happens without it ----------
+function offer(id, act, words, on) {
+  let box = document.getElementById("offers");
+  if (!box) {
+    if (!on) return;
+    box = document.createElement("div");
+    box.id = "offers";
+    box.setAttribute("role", "status");
+    document.body.appendChild(box);
+  }
+  const old = document.getElementById(id);
+  if (!on) { old?.remove(); return; }
+  if (old) return;
+  const el = document.createElement("button");
+  el.type = "button";
+  el.id = id;
+  el.dataset.act = act;
+  el.textContent = words;
+  box.appendChild(el);
+}
+const offerMorning = (on) => offer("morning", "open-morning", "New morning: tap to open", on);
+// the word about another version (below) stands only on the home route, and carries this button itself
+const versionWord = () => (parseRoute().name === "home" ? $(".needs-version") : null);
+const offerVersion = () => offer("update", "reload-new", "New version: tap to reload", !!newWorker && !versionWord());
+
+// ---------- a front page made for another version of this app ----------
+// The CSP of this version does not name its scripts, so it cannot run here. He is told, and never sent into the reports.
+function otherVersionHtml() {
+  const st = store.status();
+  const offline = navigator.onLine === false || st.code === "offline" || st.code === "github-unreachable";
+  const [title, words, button] = newWorker
+    ? ["Tap New version", "This morning was made for the new version of the app. One tap, and it opens.", `<button type="button" class="btn primary big" data-act="reload-new">New version</button>`]
+    : looking || st.syncing || worker?.installing
+      ? ["One moment", "This morning was made for another version of the app. Looking for it…", `<div class="spinner"></div>`]
+      : offline
+        ? ["This morning needs the internet once", "It was made for another version of the app, and that is not on this phone yet. Connect, and it comes by itself.", ""]
+        : st.code === "token" || st.code === "access"
+          ? ["This morning waits for a new key", "It was made for another version of the app. With a new key the right one comes.", ""]
+          : ["The new version is on its way", "This morning was made for it. When it is here, this screen says so.", `<button type="button" class="btn" data-act="look-again">${g("sync")}Look again</button>`];
+  return `<section class="needs-version" role="status"><h2>${esc(title)}</h2><p>${esc(words)}</p>${button}<p><a href="#/reports">Open the reports</a></p></section>`;
+}
+function updateVersionWord() {
+  const el = versionWord();
+  if (el) el.outerHTML = otherVersionHtml();
+  offerVersion();
 }
 
 // ---------- render ----------
@@ -249,8 +297,8 @@ export async function render() {
   const seq = ++renderSeq;
   const r = parseRoute();
   A.route = r;
-  if (r.name !== "reports") sentToReports = false;
   closeSheet(true);
+  if (r.name !== "home" || !store.token() || !store.manifest()) { offerMorning(false); openNew = false; offerVersion(); }
   if (!store.token()) { app.innerHTML = unlockHtml(); document.title = "MK Research"; return; }
   if (!store.manifest()) {
     const st = store.status();
@@ -265,23 +313,33 @@ export async function render() {
     return;
   }
   if (r.name === "home" && eyesOf(store.manifest())) {
-    const p = eyesOf(store.manifest());
     document.title = "MK Research";
-    // new data for the reports, a sync state: the page he is in stays as it is. A new front page (the new morning) takes its place.
-    const onScreen = () => document.querySelector(".eyes-root iframe");
-    if (onScreen() && shownPage === shaOf(p)) return;
-    let mod, html = null;
-    try { mod = await VIEWS.eyes(); html = await mod.page(); } catch (e) { console.warn("front page failed", e?.name); }
+    // The page he is in stays as it is, whatever arrives: he may be reading or typing. A new morning is offered at the
+    // top, and only his tap puts it in the old one's place.
+    if (onScreen() && shownPage === shaOf(eyesOf(store.manifest()))) { offerMorning(false); openNew = morningWaits = false; return; }
+    let mod, page = null;
+    try { mod = await VIEWS.eyes(); page = await mod.page(); } catch (e) { console.warn("front page failed", e?.name); }
     if (seq !== renderSeq) return;
-    if (!html) {
-      // This shell cannot run the stored page: a page on the screen stays. Without one, the reports (key card, "New
-      // version"); replace, so that Back does not lead here again.
-      if (!onScreen()) { sentToReports = true; location.replace("#/reports"); }
+    if (onScreen() && !(openNew && page)) {
+      openNew = false;
+      morningWaits = !page;
+      offerMorning(!!page);
+      if (!page) lookForVersion();
       return;
     }
-    shownPage = shaOf(p);
+    openNew = morningWaits = false;
+    offerMorning(false);
+    if (!page) {
+      app.innerHTML = frame("MK Research", otherVersionHtml(), { active: "home" });
+      updateChip();
+      offerVersion();
+      lookForVersion();
+      return;
+    }
+    shownPage = page.sha;
     app.innerHTML = `<div id="view" class="eyes-root" tabindex="-1"></div>`;
-    mod.render($("#view"), html, { go });
+    mod.render($("#view"), page.html, { go });
+    offerVersion();
     return;
   }
   if (r.name === "settings") {
@@ -326,6 +384,8 @@ document.addEventListener("click", async (e) => {
   else if (act === "safari-anyway") { e.preventDefault(); try { sessionStorage.setItem(SAFARI_OK, "1"); } catch { /* fine */ } render(); }
   else if (act === "retry") { e.preventDefault(); a.disabled = true; lastSync = Date.now(); await store.sync({ force: true }); }
   else if (act === "reload-new") { e.preventDefault(); a.disabled = true; newWorker?.postMessage({ type: "skip-waiting" }); }
+  else if (act === "open-morning") { e.preventDefault(); a.disabled = true; openNew = true; render(); }
+  else if (act === "look-again") { e.preventDefault(); if (!worker) { location.reload(); return; } lastSync = Date.now(); store.sync({ force: true }); lookForVersion(); }
   else if (act === "sync-now") {
     e.preventDefault();
     a.disabled = true;
@@ -334,8 +394,9 @@ document.addEventListener("click", async (e) => {
     render();
   } else if (act === "forget") {
     e.preventDefault();
-    if (a.dataset.sure !== "1") { a.dataset.sure = "1"; a.textContent = "Tap again to forget the key"; return; }
-    await store.forget();
+    if (a.dataset.sure !== "1") { a.dataset.sure = "1"; a.textContent = "Tap again: key, research and marks go"; return; }
+    document.querySelector(".eyes-root")?.remove(); // the front page first, or it could write a mark once more
+    await store.forget({ marks: true });
     A.unlockError = "";
     go("/");
     render();
@@ -349,17 +410,15 @@ async function syncNow(force = false) {
   lastSync = Date.now();
   await store.sync();
 }
-store.events.addEventListener("state", () => { updateChip(); });
+store.events.addEventListener("state", () => { updateChip(); updateVersionWord(); });
 store.events.addEventListener("data", (e) => {
   const { changed, first } = e.detail;
-  if (!first && changed.length) {
-    const names = changed.map((id) => store.product(id)?.short || id).join(", ");
-    toast(`New data: ${names}`, { ms: 5000 });
-  }
   const r = parseRoute();
+  // over the front page, its own news is the offer at the top (render), not a word that it is already here
+  const said = r.name === "home" && onScreen() ? changed.filter((id) => id !== eyesOf(store.manifest())?.id) : changed;
+  if (!first && said.length) toast(`New data: ${said.map((id) => store.product(id)?.short || id).join(", ")}`, { ms: 5000 });
   // he reads a report and the news is not in it: it stays as it is, open cards and all
   if (!first && r.name === "product" && !changed.includes(r.id)) { updateChip(); return; }
-  if (sentToReports && changed.includes(eyesOf(store.manifest())?.id)) { location.replace("#/"); return; } // perhaps this one runs
   render();
 });
 let lastCode = "";
@@ -371,37 +430,45 @@ store.events.addEventListener("state", () => {
   lastCode = code;
 });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNow(); });
-addEventListener("online", () => { updateChip(); syncNow(true); });
-addEventListener("offline", updateChip);
+addEventListener("online", () => { updateChip(); syncNow(true); if (versionWord()) lookForVersion(); });
+addEventListener("offline", () => { updateChip(); updateVersionWord(); });
 addEventListener("hashchange", () => { render(); document.getElementById("view")?.focus({ preventScroll: true }); scrollTo(0, 0); });
-setInterval(updateChip, 30000);
+setInterval(() => { updateChip(); if (versionWord() && document.visibilityState === "visible" && !newWorker) lookForVersion(); }, 30000);
 
 // ---------- new app versions ----------
 // The whole shell comes from one versioned cache (sw.js). A new version installs beside it and waits; the app offers
 // "New version: tap to reload", and only that tap swaps it in, so a page never mixes old and new files.
-let newWorker = null;
+let newWorker = null; // a new version that waits for his tap
+let worker = null; // this app's own registration
+let looking = false; // asking whether there is a new version
+let morningWaits = false; // a new morning is stored that only another version can show
 function offerUpdate(w) {
   if (!w || !navigator.serviceWorker.controller) return; // first install: nothing to replace
   newWorker = w;
-  let el = document.getElementById("update");
-  if (!el) {
-    el = document.createElement("button");
-    el.type = "button";
-    el.id = "update";
-    el.dataset.act = "reload-new";
-    el.textContent = "New version: tap to reload";
-    document.body.appendChild(el);
-  }
+  updateVersionWord();
+  if (morningWaits && onScreen()) toast("The new morning needs the new version.", { ms: 6000 });
+  morningWaits = false;
+}
+async function lookForVersion() {
+  if (newWorker) offerUpdate(newWorker); // it waits already; perhaps an even newer one is there
+  if (!worker || looking) return;
+  looking = true;
+  updateVersionWord();
+  try { await worker.update(); } catch { /* offline, or nobody answers: the word on the screen says so */ }
+  looking = false;
+  updateVersionWord();
 }
 if ("serviceWorker" in navigator) {
   let reloading = false;
   navigator.serviceWorker.register("./sw.js").then((reg) => {
+    worker = reg;
     if (reg.waiting) offerUpdate(reg.waiting);
     reg.addEventListener("updatefound", () => {
       const w = reg.installing;
-      w?.addEventListener("statechange", () => { if (w.state === "installed") offerUpdate(w); });
+      w?.addEventListener("statechange", () => { if (w.state === "installed") offerUpdate(w); else updateVersionWord(); });
     });
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => { /* offline */ }); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") lookForVersion(); });
+    if (versionWord()) lookForVersion();
   }).catch(() => { /* no offline shell this time */ });
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!newWorker || reloading || document.body.classList.contains("printing")) return;
@@ -410,8 +477,17 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+// Up to 1.4.1 the app went to the reports by itself when it could not run the stored page, and an update left him there. The
+// first start of a newer version takes him back to the front page; after that, #/reports is where he wants to be.
+function backFromTheReports() {
+  let before = VERSION;
+  try { before = localStorage.getItem("mkr.ran"); localStorage.setItem("mkr.ran", VERSION); } catch { /* blocked */ }
+  if (!before && parseRoute().name === "reports" && eyesOf(store.manifest())) history.replaceState(null, "", `${location.pathname}${location.search}#/`);
+}
+
 (async () => {
   await store.init();
+  backFromTheReports();
   render();
   if (store.token()) { lastSync = Date.now(); store.persist(); await store.sync(); }
 })();

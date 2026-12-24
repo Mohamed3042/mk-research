@@ -2,10 +2,11 @@
 // It runs in a frame that can reach nothing here: the sandbox has no allow-same-origin, so the key, the storage and
 // the app stay out of its reach, and its scripts run only because the CSP in index.html names their hashes
 // (dev/eyes-hashes.mjs writes them; an unknown script stays dead). The page is told the safe areas of the phone and
-// where "Ask" is answered, and it can send one word back: "reports".
+// where "Ask" is answered. It can send back the word "reports", and what he marks: the door (door.js) keeps that here.
 import * as R from "../rules.js";
 import * as store from "../store.js";
 import { esc } from "../ui.js";
+import { mkrDoor } from "./door.js";
 
 const PAGE = "eyes/index.html";
 let frame = null;
@@ -29,11 +30,11 @@ addEventListener("resize", () => {
   if (frame?.isConnected) frame.contentWindow.postMessage({ mkrInsets: insets() }, "*");
 });
 
-/** The stored page; null when this shell's CSP does not name all its scripts and styles (another version's page). */
+/** The stored page as { html, sha }; null when this shell's CSP does not name all its scripts and styles (another version's page). */
 export async function page() {
-  const html = await store.text(PAGE);
+  const { body: html, sha256: sha } = await store.file(PAGE);
   const csp = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || "";
-  return (await R.cspNames(csp, html)) ? html : null;
+  return (await R.cspNames(csp, html)) ? { html, sha } : null;
 }
 
 export function render(root, html, { go }) {
@@ -42,6 +43,9 @@ export function render(root, html, { go }) {
   frame = document.createElement("iframe");
   frame.title = "MK Research";
   frame.setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox");
+  // One door for every frame, before the page is in it. No third word: the key is read-only, so nobody carries his marks to
+  // the night, and the page must not promise it.
+  try { mkrDoor(frame, localStorage); } catch { /* a browser without storage: the page works, his marks last one visit */ }
   frame.srcdoc = html.replace(/<html\b([^>]*)>/i, (_, a) => `<html${a} data-app="${told}">`);
   frame.addEventListener("load", () => frame.contentWindow?.focus()); // the arrow keys work at once
   root.replaceChildren(frame);
