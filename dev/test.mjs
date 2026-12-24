@@ -21,7 +21,8 @@ const SHOTS = join(HERE, "shots");
 const PART = process.argv[2] || "all";
 if (!["all", "phone", "desk", "rest"].includes(PART)) { console.log("usage: node dev/test.mjs [phone | desk | rest]"); process.exit(1); }
 const does = (part) => PART === "all" || PART === part;
-const TMP = join(HERE, "tmp", PART);
+const TMP = join(HERE, "tmp", `${PART}-${process.pid}`);   // of this run alone: the same part may run twice at the same time
+process.on("exit", () => { try { rmSync(TMP, { recursive: true, force: true, maxRetries: 3 }); } catch { /* a file still held: the folder is never published */ } });
 const local = JSON.parse(readFileSync(join(HERE, "local.json"), "utf8"));
 const PUBLISHER = local.publisher;
 const SRC_DATA = resolve(ROOT, "..", "mk-research-data");
@@ -34,7 +35,6 @@ function check(name, ok, detail = "") {
   console.log(results[results.length - 1]);
 }
 
-rmSync(TMP, { recursive: true, force: true });
 mkdirSync(TMP, { recursive: true });
 mkdirSync(SHOTS, { recursive: true });
 cpSync(SRC_DATA, join(TMP, "data"), { recursive: true });
