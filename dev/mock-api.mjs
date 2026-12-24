@@ -29,7 +29,8 @@ function expiryHeader(days) {
 }
 
 export function start({ port = 8765, data = resolve(SHELL_ROOT, "..", "mk-research-data"), expiresDays = null, quiet = true } = {}) {
-  const cfg = { data: resolve(data), expiresDays, hits: [], fail: null, over: {}, swBump: 0 }; // over: path -> bytes served instead of the file
+  // over: path -> bytes served instead of (or without) a file of the data; shell: the same for a file of the app ("/sw.js")
+  const cfg = { data: resolve(data), expiresDays, hits: [], fail: null, over: {}, shell: {}, swBump: 0 };
   const KEYS = new Set(["test-token", "wide-token"]);
   const auth = (req) => { const m = /^Bearer (.+)$/.exec(req.headers.authorization || ""); return m && KEYS.has(m[1]) ? m[1] : ""; };
   const server = createServer(async (req, res) => {
@@ -63,7 +64,7 @@ export function start({ port = 8765, data = resolve(SHELL_ROOT, "..", "mk-resear
         const full = inside(cfg.data, rel);
         if (!full || full.includes(`${sep}.git`)) { res.writeHead(404); return res.end('{"message":"Not Found"}'); }
         let body;
-        try { if (!(await stat(full)).isFile()) throw new Error(); body = cfg.over[rel] || await readFile(full); }
+        try { body = cfg.over[rel]; if (!body) { if (!(await stat(full)).isFile()) throw new Error(); body = await readFile(full); } }
         catch { res.writeHead(404, { "Content-Type": "application/json" }); return res.end('{"message":"Not Found"}'); }
         const etag = `"${createHash("sha1").update(body).digest("hex")}"`;
         const headers = { "Content-Type": "application/vnd.github.raw", ETag: etag, "Cache-Control": "private, max-age=60" };
@@ -87,7 +88,7 @@ export function start({ port = 8765, data = resolve(SHELL_ROOT, "..", "mk-resear
       const rel = path.endsWith("/") ? path + "index.html" : path;
       const full = inside(SHELL_ROOT, "." + rel);
       if (!full) { res.writeHead(404); return res.end(); }
-      let body = await readFile(full);
+      let body = cfg.shell[rel] || await readFile(full);
       if (rel === "/sw.js" && cfg.swBump) body = Buffer.concat([body, Buffer.from(`
 // mock bump ${cfg.swBump}
 `)]);
