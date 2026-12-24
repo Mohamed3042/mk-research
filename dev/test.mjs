@@ -1,5 +1,7 @@
 // Dev only. End-to-end test of the shell against the mock API, Chromium, at 390x844 and 1280x800.
-//   node dev/test.mjs            (needs dev/local.json: {"publisher": "<path to publish_research.py>"})
+//   node dev/test.mjs [phone | desk | rest]     (needs dev/local.json: {"publisher": "<path to publish_research.py>"})
+// Without a word everything runs, one after the other. The three parts share nothing (each has its own copy of the data and
+// its own mock API), so they can run side by side: one process each, about two minutes instead of five.
 // 1 unlock with test-token through a stubbed clipboard, 2 every view screenshotted to dev/shots/, 3 the range changes the
 // period cards, 4 offline reload still shows data, 5 a changed source + publisher --no-push = toast and new value,
 // 6 the period report printed to PDF, 7 no console errors and no request beyond this origin; plus a wrong key and an
@@ -7,7 +9,7 @@
 // record with a javascript: URL (added to the temp copy of the data) that must render as text, and offline.
 import { chromium } from "playwright";
 import { start } from "./mock-api.mjs";
-import { cpSync, rmSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { cpSync, rmSync, mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -16,7 +18,10 @@ import { dirname, join, resolve } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
 const SHOTS = join(HERE, "shots");
-const TMP = join(HERE, "tmp");
+const PART = process.argv[2] || "all";
+if (!["all", "phone", "desk", "rest"].includes(PART)) { console.log("usage: node dev/test.mjs [phone | desk | rest]"); process.exit(1); }
+const does = (part) => PART === "all" || PART === part;
+const TMP = join(HERE, "tmp", PART);
 const local = JSON.parse(readFileSync(join(HERE, "local.json"), "utf8"));
 const PUBLISHER = local.publisher;
 const SRC_DATA = resolve(ROOT, "..", "mk-research-data");
@@ -60,7 +65,7 @@ const TEST_NAME = "Zz test record (unsafe links)";
   }
 }
 
-// shell version and service worker cache name must move together
+// shell version and service worker cache name must move together (quick, so every part looks)
 const ver = readFileSync(join(ROOT, "version.js"), "utf8").match(/"([^"]+)"/)[1];
 const sw = readFileSync(join(ROOT, "sw.js"), "utf8");
 check("version.js and sw.js SHELL match", sw.includes(`"mkr-shell-v${ver}"`), ver);
@@ -68,9 +73,14 @@ check("sw.js precaches nothing from dev/", !/\.\/dev\//.test(sw));
 check("sw.js: no refresh-behind, no skipWaiting on install, waits for the tap", !/c\.put\(/.test(sw) && !/\.then\(\(\) => self\.skipWaiting/.test(sw) && /skip-waiting/.test(sw));
 const csp = readFileSync(join(ROOT, "index.html"), "utf8").match(/Content-Security-Policy" content="([^"]+)"/)?.[1] || "";
 check("CSP has base-uri, form-action and object-src 'none'", ["base-uri 'none'", "form-action 'none'", "object-src 'none'"].every((x) => csp.includes(x)));
+{ // a file the app loads and the worker does not keep would be missing offline
+  const listed = new Set([...sw.matchAll(/"\.\/([^"]*)"/g)].map((m) => m[1]));
+  const loaded = readdirSync(ROOT).filter((f) => f.endsWith(".js") && f !== "sw.js").concat(readdirSync(join(ROOT, "views")).map((f) => "views/" + f));
+  check("sw.js keeps every script of the app", loaded.every((f) => listed.has(f)), loaded.filter((f) => !listed.has(f)).join(", "));
+}
 
 // pure rules (no browser)
-{
+if (does("rest")) {
   const R = await import(new URL("../rules.js", import.meta.url).href);
   const C = (st, o) => R.classify(st, o);
   check("classify: 401 = token; 403/404 on the manifest = access",
@@ -95,7 +105,7 @@ check("CSP has base-uri, form-action and object-src 'none'", ["base-uri 'none'",
 }
 
 // publisher unit tests (stdlib unittest beside publish_research.py)
-{
+if (does("rest")) {
   let out = "", ok = false;
   try { out = execFileSync("py", ["-I", "-B", join(dirname(PUBLISHER), "test_publish_research.py")], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); ok = true; }
   catch (e) { out = String(e.stderr || "") + String(e.stdout || ""); }
@@ -434,11 +444,11 @@ async function aiMarket(page, tag) {
 }
 
 // ---------- run ----------
-const phone = await flow({ width: 390, height: 844 }, "phone");
-const desk = await flow({ width: 1280, height: 800 }, "desk");
+const phone = does("phone") ? await flow({ width: 390, height: 844 }, "phone") : null;
+const desk = does("desk") ? await flow({ width: 1280, height: 800 }, "desk") : null;
 
 // light theme looks (Milk)
-{
+if (does("rest")) {
   const { ctx } = await newCtx({ width: 390, height: 844 }, { scheme: "light" });
   const page = await ctx.newPage();
   await page.goto(URL0);
@@ -452,7 +462,7 @@ const desk = await flow({ width: 1280, height: 800 }, "desk");
 }
 
 // 5: change one source value, publish with --no-push into the test data folder, reopen: toast + new value
-{
+if (phone) {
   const { page, log } = phone;
   const key = JSON.parse(readFileSync(join(TMP, "data/jobs/key_series.json"), "utf8")).series;
   const s = key.find((x) => /usd|dollar/i.test(x.label + x.unit)) || key[0];
@@ -487,6 +497,8 @@ const desk = await flow({ width: 1280, height: 800 }, "desk");
   void log;
 }
 
+if (does("rest")) await rest();
+async function rest() {
 // wrong key: the clear error, nothing saved
 {
   const { ctx } = await newCtx({ width: 390, height: 844 }, { clip: ["github", "pat", "11WRONG".repeat(8)].join("_") });
@@ -599,8 +611,10 @@ const desk = await flow({ width: 1280, height: 800 }, "desk");
   await ctx.close();
 }
 
+}
+
 // 7: console and network, for both main runs
-for (const [name, r] of [["phone", phone], ["desk", desk]]) {
+for (const [name, r] of [["phone", phone], ["desk", desk]].filter(([, x]) => x)) {
   const errs = r.log.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED/.test(e));
   check(`${name}: no console errors`, errs.length === 0, errs.slice(0, 3).join(" | "));
   const foreign = r.log.requests.filter((u) => !u.startsWith(BASE + "/") && !u.startsWith("data:") && !u.startsWith("blob:"));
@@ -613,15 +627,16 @@ for (const [name, r] of [["phone", phone], ["desk", desk]]) {
 await browser.close();
 await mock.close();
 
-// the front page inside the app, and the CSP that lets exactly this page run
-if (hasFront) {
-  for (const [name, args] of [["the CSP names the front page's scripts", ["dev/eyes-hashes.mjs", "--check"]], ["the front page in the app (dev/eyes-look.mjs)", ["dev/eyes-look.mjs"]]]) {
+// the front page inside the app, the CSP that lets exactly this page run, and the release of the next one
+if (does("rest")) {
+  for (const [name, args] of [...(hasFront ? [["the CSP names the front page's scripts, and its letters load", ["dev/eyes-hashes.mjs", "--check"]]] : []),
+    ["the release in one command (dev/release.test.mjs)", ["--test", "dev/release.test.mjs"]], ["the front page in the app (dev/eyes-look.mjs)", ["dev/eyes-look.mjs"]]]) {
     let out = "", ok = false;
     try { out = execFileSync(process.execPath, args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); ok = true; }
     catch (e) { out = String(e.stdout || "") + String(e.stderr || ""); }
-    check(name, ok, ok ? "" : out.split("\n").filter((l) => !/^PASS/.test(l)).join(" | ").slice(0, 600));
+    check(name, ok, ok ? "" : out.split("\n").filter((l) => !/^(PASS|✔)/.test(l)).join(" | ").slice(0, 600));
   }
 }
-writeFileSync(join(SHOTS, "results.txt"), results.join("\n") + `\n\n${results.length - failed} passed, ${failed} failed\n`);
+writeFileSync(join(SHOTS, PART === "all" ? "results.txt" : `results-${PART}.txt`), results.join("\n") + `\n\n${results.length - failed} passed, ${failed} failed\n`);
 console.log(`\n${results.length - failed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
