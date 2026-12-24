@@ -177,6 +177,33 @@ const walks = [
     await reopen(w, page);
     w.ok("today's page arrives: it opens by itself", (await seen(page)) === "The first day", await seen(page));
   }),
+  walk("his key ends while the front page is on the screen", async (w) => {
+    w.serve(); w.release([TODAY]);
+    const { page, real } = await w.phone({ ctx: { ...PHONE, viewport: { width: 360, height: 740 } } }), says = () => textOf(page, "#key"), WORDS = "Your key has ended: tap for Settings";
+    let f = await inside(page);
+    await f.fill("#typed", "how many lamps");
+    w.ok("with a good key nothing is said", !(await page.$("#key")));
+    w.s.cfg.fail = { path: "manifest.json", status: 401 };
+    await page.evaluate(() => dispatchEvent(new Event("online")));
+    w.ok("one button says it", await until(page, (x) => document.querySelector("#key")?.textContent === x, WORDS, 6000), await says());
+    w.ok("the page he is in stays, with what he typed", (await seen(page)) === "The first day" && (await f.inputValue("#typed").catch(() => "")) === "how many lamps", await seen(page));
+    w.ok("the button can be reached and stands inside the screen", await page.evaluate(() => { const b = document.getElementById("key"), r = b?.getBoundingClientRect(); return !!r && r.top >= 0 && r.left >= 0 && r.right <= innerWidth && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; }));
+    await w.shot(page, "walk-key-ended");
+    await f.click("#reportsBtn");
+    await page.waitForSelector(".pcard");
+    w.ok("in the reports the key card says it, not the button", !(await page.$("#key")) && !!(await page.$('.banner.bad [data-act="paste-key"]')));
+    await page.goBack();
+    await inside(page);
+    w.ok("back on the front page the button is there again", (await says()) === WORDS, await says());
+    if (await page.$("#key")) await page.click("#key");
+    await page.waitForTimeout(500);
+    w.ok("his tap leads to Settings and its key card, and the button is gone", (await hashOf(page)) === "#/settings" && !!(await page.$('.settings')) && !!(await page.$('.banner.bad [data-act="paste-key"]')) && !(await page.$("#key")), await hashOf(page));
+    w.s.cfg.fail = null;
+    if (await page.$('.banner.bad [data-act="paste-key"]')) await page.click('.banner.bad [data-act="paste-key"]');
+    await page.waitForSelector(".eyes-root iframe", { timeout: 9000 }).catch(() => {});
+    w.ok("with a new key the front page opens, and nothing is said", (await seen(page)) === "The first day" && !(await page.$("#key")), await seen(page));
+    w.ok("console clean", real().length === 0, real()[0] || "");
+  }),
   walk("the first start after 1.4.1, which left him in the reports", async (w) => {
     w.serve(); w.release([TODAY]);
     const { page } = await w.phone();
