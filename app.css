@@ -259,12 +259,21 @@ details.more { margin-top: 12px; border-top: 1px solid var(--line); padding-top:
   opacity: 0; pointer-events: none; transition: opacity 0.2s var(--ease), transform 0.26s var(--ease);
 }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
-#update {
-  position: fixed; left: 50%; transform: translateX(-50%); top: calc(10px + env(safe-area-inset-top)); z-index: 70; width: max-content; max-width: 92vw; white-space: nowrap;
-  background: var(--pill); color: var(--pill-ink); border: 0; padding: 10px 18px; border-radius: 22px; font: inherit; font-weight: 600; font-size: 14px;
+#offers {
+  position: fixed; left: 50%; transform: translateX(-50%); top: calc(10px + env(safe-area-inset-top)); z-index: 70; width: max-content; max-width: 92vw;
+  display: grid; gap: 8px; justify-items: center;
+}
+/* on a phone the front page has its own row up there (language, reports): the offers stand below it */
+@media (max-width: 699px) { body:has(.eyes-root) #offers { top: calc(58px + env(safe-area-inset-top)); } }
+#offers button {
+  max-width: 100%; white-space: nowrap; background: var(--pill); color: var(--pill-ink); border: 0; min-height: 44px; padding: 10px 18px; border-radius: 22px; font: inherit; font-weight: 600; font-size: 14px;
   box-shadow: var(--shadow); cursor: pointer;
 }
-#update:disabled { opacity: 0.6; }
+#offers button:disabled { opacity: 0.6; }
+.needs-version { display: grid; justify-items: center; gap: 14px; padding: 48px 8px; text-align: center; }
+.needs-version h2 { font-size: 24px; letter-spacing: -0.02em; margin: 0; }
+.needs-version p { max-width: 34ch; margin: 0; color: var(--ink-2); }
+.needs-version .btn { min-width: 220px; }
 @media (min-width: 760px) { #toast { bottom: 28px; } }
 #sheet { position: fixed; inset: 0; z-index: 50; }
 #sheet .scrim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.5); opacity: 0; transition: opacity 0.26s var(--ease); }
@@ -560,7 +569,7 @@ a.cell:hover { text-decoration: none; outline: 2px solid var(--amber); }
     --c1: #b9711c; --c2: #1f8a75; --c3: #b8475f; --c4: #6a58c9; --c5: #4f8a2f; --c6: #8f7426; --c7: #c25a2a; --c8: #2f78ad; --heat: 176 106 26;
   }
   body { background: #fff; color: #161412; font-size: 11pt; }
-  body::after, .rail, .top, .tabbar, .banner, .no-print, #toast, #update, #sheet { display: none !important; }
+  body::after, .rail, .top, .tabbar, .banner, .no-print, #toast, #offers, #sheet { display: none !important; }
   .main { padding: 0; max-width: none; }
   #view { padding: 0; }
   .report-page { border: 0; padding: 0; border-radius: 0; background: none; }
