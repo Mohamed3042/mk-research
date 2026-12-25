@@ -15,6 +15,7 @@ const [folder, out] = process.argv.slice(2);
 if (!folder) { console.log("usage: node dev/big-look.mjs <folder of the page> [picture folder]"); process.exit(1); }
 if (out) mkdirSync(out, { recursive: true });
 const at = (p) => join(resolve(folder), p), text = (p) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
+const WAIT = 60000; // what has to come may take its time on a busy PC
 let bad = 0;
 const ok = (n, v, d = "") => { console.log(`${v ? "PASS" : "FAIL"}  ${n}${d !== "" ? `  (${d})` : ""}`); if (!v) bad++; };
 const shot = (page, n) => (out ? page.screenshot({ path: `${out}/${n}.jpg`, quality: 84, type: "jpeg" }) : null);
@@ -44,7 +45,7 @@ await Promise.all([["phone", 390, 844, true], ["land", 844, 390, true], ["wide",
     page.on("console", (m) => { if (m.type() === "error" || /Content Security/i.test(m.text())) said.push(m.text().slice(0, 200)); }); page.on("pageerror", (e) => said.push("page: " + e.message));
     await page.goto(`${base}/?api=${base}`); return page;
   };
-  const inside = async (page) => { const f = await (await page.waitForSelector(".eyes-root iframe", { timeout: 20000 })).contentFrame(); await f.waitForFunction(() => window.mkrApp && document.querySelector(".it.lit"), null, { timeout: 15000 }); return f; };
+  const inside = async (page) => { const f = await (await page.waitForSelector(".eyes-root iframe", { timeout: WAIT })).contentFrame(); await f.waitForFunction(() => window.mkrApp && document.querySelector(".it.lit"), null, { timeout: WAIT }); return f; };
   const kept = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("mkr-kept") || "{}"));
   try {
     let page = await open(); await page.click('[data-act="paste-key"]');
@@ -61,21 +62,21 @@ await Promise.all([["phone", 390, 844, true], ["land", 844, 390, true], ["wide",
     await page.close(); page = await open(); f = await inside(page);
     ok(`${name}: opened again it is Arabic`, (await f.evaluate(() => document.documentElement.lang)) === "ar");
     s.cfg.fail = { path: "manifest.json", status: 401 }; await page.evaluate(() => dispatchEvent(new Event("online")));
-    ok(`${name}: his key has ended: one button says it`, await page.waitForSelector("#key", { timeout: 15000 }).then(() => true, () => false));
+    ok(`${name}: his key has ended: one button says it`, await page.waitForSelector("#key", { timeout: WAIT }).then(() => true, () => false));
     await page.waitForTimeout(1500); await shot(page, `big-${name}-5-key`);
     let hidden = await covered(page, f); ok(`${name}: and it covers no control of the first screen`, hidden.length === 0, hidden.join(", "));
     s.cfg.fail = null; s.cfg.over = research({ front: next }); await page.evaluate(() => dispatchEvent(new Event("online")));
-    ok(`${name}: a new morning waits for his tap`, await page.waitForSelector("#morning", { timeout: 15000 }).then(() => true, () => false));
+    ok(`${name}: a new morning waits for his tap`, await page.waitForSelector("#morning", { timeout: WAIT }).then(() => true, () => false));
     await page.waitForTimeout(1500); await shot(page, `big-${name}-3-new-morning`);
     ok(`${name}: with a good key that word is gone`, !(await page.$("#key")));
     hidden = await covered(page, f); ok(`${name}: the button covers no control of the first screen`, hidden.length === 0, hidden.join(", "));
-    await f.evaluate((x) => { location.hash = x; }, id); for (let i = 0; i < 25 && !(await f.locator("[data-k=truth].lit").count()); i++) await page.waitForTimeout(400);
+    await f.evaluate((x) => { location.hash = x; }, id); for (let i = 0; i < 100 && !(await f.locator("[data-k=truth].lit").count()); i++) await page.waitForTimeout(400);
     ok(`${name}: and does not ask that guess again`, (await f.locator("[data-k=letgo].lit").count()) === 0 && (await f.locator("[data-k=truth].lit").count()) === 1);
     await page.waitForTimeout(400); await shot(page, `big-${name}-4-inside`);
     hidden = await covered(page, f); ok(`${name}: nor of a thing`, hidden.length === 0, hidden.join(", "));
     ok(`${name}: and the page he is in stays`, (await f.evaluate(() => location.hash.slice(1))) === id);
     await page.evaluate(() => { document.querySelector(".eyes-root iframe").dataset.old = "1"; });
-    await page.click("#morning"); await page.waitForSelector(".eyes-root iframe:not([data-old])", { timeout: 15000 }); f = await inside(page); ok(`${name}: his tap opens it, still in Arabic`, (await f.evaluate(() => document.documentElement.lang)) === "ar" && !(await page.$("#morning")));
+    await page.click("#morning"); await page.waitForSelector(".eyes-root iframe:not([data-old])", { timeout: WAIT }); f = await inside(page); ok(`${name}: his tap opens it, still in Arabic`, (await f.evaluate(() => document.documentElement.lang)) === "ar" && !(await page.$("#morning")));
     await page.evaluate(() => { location.hash = "#/settings"; }); await page.waitForSelector('[data-act="forget"]'); await page.click('[data-act="forget"]'); await page.click('[data-act="forget"]'); await page.waitForSelector(".unlock"); await page.waitForTimeout(500);
     ok(`${name}: Forget key forgets what he marked`, await page.evaluate(() => localStorage.getItem("mkr-kept") === null));
     const real = said.filter((x) => !/GL Driver Message|status of 401/.test(x)); ok(`${name}: nothing blocked, console clean`, real.length === 0, real[0] || "");

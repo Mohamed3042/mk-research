@@ -120,6 +120,7 @@ const browser = await chromium.launch();
 async function newCtx(vp, { clip = "test-token", scheme = "dark", ua = undefined, saved = null } = {}) {
   const phone = vp.width < 700;
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: phone ? 2 : 1, isMobile: phone, hasTouch: phone, colorScheme: scheme, userAgent: ua });
+  ctx.setDefaultTimeout(90000); // on a busy PC a tap or a picture may take longer than half a minute
   // a key already on the phone (saved = { token, ageDays }): set once, before the app's first start
   if (saved) await ctx.addInitScript((sv) => {
     try {
