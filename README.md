@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/front/title-still.webp">
-    <img src="docs/front/title.webp" width="100%" alt="MK Research: the name written by hand in one steel wire over black iron; a red heat runs along it">
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Mohamed3042/mk-research/main/docs/front/title-still.webp">
+    <img src="https://raw.githubusercontent.com/Mohamed3042/mk-research/main/docs/front/title.webp" width="100%" alt="MK Research: the name written by hand in one steel wire over black iron; a red heat runs along it">
   </picture>
 </p>
 
